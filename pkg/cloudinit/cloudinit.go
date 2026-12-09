@@ -69,7 +69,8 @@ write_files:{{ range . }}
 {{- end -}}
 {{- end -}}
 `
-	sentinelFileCommand               = "mkdir -p /run/cluster-api && echo success > /run/cluster-api/bootstrap-success.complete"
+	sentinelFilePath                  = "/run/cluster-api/bootstrap-success.complete"
+	sentinelFileCommand               = "mkdir -p /run/cluster-api && echo success > " + sentinelFilePath
 	defaultAirGappedInstallScriptPath = "/opt/install.sh"
 )
 
@@ -85,6 +86,7 @@ type BaseUserData struct {
 	AirGapped                  bool
 	AirGappedInstallScriptPath string
 	SentinelFileCommand        string
+	SentinelFilePath           string
 }
 
 func (input *BaseUserData) prepare() {
@@ -96,6 +98,7 @@ func (input *BaseUserData) prepare() {
 	}
 
 	input.SentinelFileCommand = sentinelFileCommand
+	input.SentinelFilePath = sentinelFilePath
 }
 
 func generate(kind string, tpl string, data interface{}) ([]byte, error) {
