@@ -23,11 +23,13 @@ import (
 )
 
 const (
+	// A first start can fail while the server is unreachable. systemd heals it, measured about 80 s after the install line failed.
 	controlPlaneCloudInit = `{{.Header}}
 {{template "files" .WriteFiles}}
 runcmd:
 {{- template "commands" .PreK3sCommands }}
   - {{ if .AirGapped }} INSTALL_K3S_SKIP_DOWNLOAD=true INSTALL_K3S_EXEC='server' sh {{ .AirGappedInstallScriptPath }} {{ else }} curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION=%s sh -s - server {{ end }} && {{ .SentinelFileCommand }}
+  - test -e {{ .SentinelFilePath }} || { timeout 180 sh -c 'until systemctl is-active --quiet k3s; do sleep 1; done' && {{ .SentinelFileCommand }}; }
 {{- template "commands" .PostK3sCommands }}
 `
 )
