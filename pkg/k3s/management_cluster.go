@@ -111,15 +111,37 @@ func (m *Management) GetWorkloadCluster(ctx context.Context, clusterKey client.O
 		caPool := x509.NewCertPool()
 		caPool.AppendCertsFromPEM(crtData)
 		tlsConfig := &tls.Config{
-			RootCAs:      caPool,
 			Certificates: []tls.Certificate{clientCert},
 			MinVersion:   tls.VersionTLS12,
+			// etcd members are reached through the API server proxy by their etcd-proxy pod name,
+			// which is not in the serving certificate names. Skip the host name check and verify
+			// the chain against the etcd CA in VerifyConnection instead.
+			InsecureSkipVerify: true, //nolint:gosec // host name verification is replaced by VerifyConnection.
+			VerifyConnection:   verifyEtcdServerCertificate(caPool),
 		}
-		tlsConfig.InsecureSkipVerify = true
 		workload.etcdClientGenerator = NewEtcdClientGenerator(restConfig, tlsConfig, m.EtcdDialTimeout, m.EtcdCallTimeout)
 	}
 
 	return workload, nil
+}
+
+// verifyEtcdServerCertificate returns a VerifyConnection callback that checks the etcd serving
+// certificate chains up to roots, without checking the host name.
+func verifyEtcdServerCertificate(roots *x509.CertPool) func(tls.ConnectionState) error {
+	return func(cs tls.ConnectionState) error {
+		if len(cs.PeerCertificates) == 0 {
+			return errors.New("etcd server presented no certificates")
+		}
+		intermediates := x509.NewCertPool()
+		for _, cert := range cs.PeerCertificates[1:] {
+			intermediates.AddCert(cert)
+		}
+		_, err := cs.PeerCertificates[0].Verify(x509.VerifyOptions{
+			Roots:         roots,
+			Intermediates: intermediates,
+		})
+		return err
+	}
 }
 
 func (m *Management) getEtcdCAKeyPair(ctx context.Context, clusterKey client.ObjectKey) ([]byte, []byte, error) {
